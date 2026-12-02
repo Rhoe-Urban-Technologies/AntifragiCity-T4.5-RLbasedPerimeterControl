@@ -43,12 +43,21 @@ class Phase:
 
 
 @dataclass
+class Junction:
+    id: str
+    #: SUMO's junction type: priority, priority_stop, right_before_left, traffic_light, ...
+    type: str
+    xy: tuple[float, float]  # network coordinates (metres)
+
+
+@dataclass
 class TrafficLight:
     id: str
     phases: list[Phase]
     #: linkIndex -> {(from_edge, to_edge)} for the external edges each signal link joins
     links: dict[int, set[tuple[str, str]]]
     lonlat: tuple[float, float]
+    xy: tuple[float, float] | None = None  # network coordinates (metres)
 
 
 class Network:
@@ -59,7 +68,7 @@ class Network:
         ox, oy = (float(v) for v in location.get('netOffset').split(','))
         to_lonlat = Transformer.from_crs(CRS.from_proj4(location.get('projParameter')), 'EPSG:4326', always_xy=True)
 
-        def convert(points):
+        def convert(points):  # network x/y (metres) -> [(lon, lat)]
             xs, ys = zip(*points)
             lons, lats = to_lonlat.transform([x - ox for x in xs], [y - oy for y in ys])
             return [(round(lon, 6), round(lat, 6)) for lon, lat in zip(lons, lats)]
@@ -67,7 +76,11 @@ class Network:
         def parse_shape(text):
             return [tuple(float(v) for v in p.split(',')[:2]) for p in text.split()]
 
-        junctions = {j.get('id'): (float(j.get('x')), float(j.get('y'))) for j in root.findall('junction')}
+        self.to_lonlat = convert
+        self.junctions: dict[str, Junction] = {
+            j.get('id'): Junction(j.get('id'), j.get('type') or '', (float(j.get('x')), float(j.get('y'))))
+            for j in root.findall('junction') if j.get('type') != 'internal'}
+        junctions = {j.id: j.xy for j in self.junctions.values()}
         self.edges: dict[str, Edge] = {}
         for e in root.findall('edge'):
             if e.get('function') == 'internal':
@@ -104,7 +117,7 @@ class Network:
             else:  # a joined light: the centre of the junctions its incoming edges end at
                 ends = [junctions[self.edges[f].to_node] for s in tl_links.values() for f, _ in s]
                 xy = (sum(p[0] for p in ends) / len(ends), sum(p[1] for p in ends) / len(ends)) if ends else (ox, oy)
-            self.lights[tl] = TrafficLight(tl, phases, tl_links, convert([xy])[0])
+            self.lights[tl] = TrafficLight(tl, phases, tl_links, convert([xy])[0], xy)
 
         lons = [p[0] for e in self.edges.values() for p in e.lonlat]
         lats = [p[1] for e in self.edges.values() for p in e.lonlat]

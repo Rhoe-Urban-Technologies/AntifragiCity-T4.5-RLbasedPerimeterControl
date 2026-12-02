@@ -34,7 +34,7 @@ from typing import Literal
 
 import numpy as np
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from atc_api import settings
 from atc_api.perimeter import LightOverride, PerimeterSpec
@@ -71,6 +71,12 @@ DEMAND_PROFILES = [
                   description='Baseline plus 3,000 trips inside A, centred at 08:30.'),
 ]
 PROFILES = {p.id: p for p in DEMAND_PROFILES}
+#: the demand of a SUMA package's own run configuration (a training job on a package)
+PACKAGE_DEMAND = 'package'
+
+
+def demand_name(profile: str) -> str:
+    return PROFILES[profile].name if profile in PROFILES else "The package's demand"
 
 
 class TrainingSettings(BaseModel):
@@ -83,7 +89,7 @@ class TrainingSettings(BaseModel):
     sumo_seed: int = 42
     exploration_seed: int = 10000
     begin: int = Field(28800, ge=0, le=86400)
-    duration: int = Field(3600, ge=90, le=4 * 3600)
+    duration: int = Field(3600, ge=90, le=24 * 3600, description='Episode length, seconds: up to a day, as long as the runs it will control')
     train_sample_size: int = Field(1000, ge=2)
     critic_epochs: int = Field(128, ge=1)
     critic_batch_size: int = Field(256, ge=1)
@@ -107,13 +113,25 @@ class JobCreate(BaseModel):
     overrides: dict[str, LightOverride] = Field(default_factory=dict)
     demand_profile: str = 'baseline'
     training: TrainingSettings = Field(default_factory=TrainingSettings)
+    #: a SUMA Data module package to train on (its own demand: demand_profile 'package'); None = LuST
+    package: str | None = None
+    #: the saved configuration the job was started from, if any
+    config_id: str | None = None
+    #: gates (new lights at entries to Region A): the job trains on the package's network with them
+    gates: list[str] = Field(default_factory=list, max_length=200)
 
     @field_validator('demand_profile')
     @classmethod
     def known_profile(cls, v: str) -> str:
-        if v not in PROFILES:
+        if v not in PROFILES and v != PACKAGE_DEMAND:
             raise ValueError(f'Unknown demand profile. Use one of: {", ".join(PROFILES)}.')
         return v
+
+    @model_validator(mode='after')
+    def demand_of_package(self):
+        if (self.demand_profile == PACKAGE_DEMAND) != (self.package is not None):
+            raise ValueError("A package trains on its own demand (demand_profile 'package'); LuST on a demand profile.")
+        return self
 
 
 class ComparisonCreate(BaseModel):
@@ -205,12 +223,15 @@ class JobStore:
         folder.mkdir(parents=True)
         return job_id, folder
 
-    def create(self, spec: JobCreate, perimeter: PerimeterSpec, summary: dict) -> dict:
+    def create(self, spec: JobCreate, perimeter: PerimeterSpec, summary: dict, scenario: Path | None = None) -> dict:
+        """`scenario`: the package's run configuration the trainer runs (spec.package); None for LuST."""
         job_id, folder = self._new()
         _write_json(folder / 'perimeter.json', perimeter.model_dump())
         job = dict(_id=job_id, kind='training', name=spec.name, status='queued', created_at=now(), started_at=None,
                    finished_at=None, spec=spec.model_dump(), perimeter=summary, pid=None, return_code=None,
                    error=None, cancel_requested=False)
+        if scenario is not None:
+            job.update(scenario=str(scenario), package_id=spec.package, config_id=spec.config_id)
         return self.save(job)
 
     def agent_checkpoint(self, training_id: str) -> Path | None:
@@ -233,6 +254,9 @@ class JobStore:
             raise ValueError('Nothing to compare: add a fixed-time budget or include the trained agent.')
         rounds = len(self.rounds(training['_id']))
         profile = spec.demand_profile or training['spec']['demand_profile']
+        if profile not in PROFILES:
+            raise ValueError("Compare a package's agent in SUMA's Run panel (perimeter control with a fixed budget or "
+                             'the trained agent, on the same simulations).')
         job_id, folder = self._new()
         shutil.copy2(self.folder(training['_id']) / 'perimeter.json', folder / 'perimeter.json')
         if checkpoint:
@@ -356,9 +380,11 @@ class JobStore:
                     'noise', 'seed', 'sumo_seed', 'exploration_seed', 'begin', 'duration', 'min_green'):
             cmd += [f'--{key.replace("_", "-")}', str(t[key])]
         cmd += ['--state-scale', '1000', '--derivative-scale', '100']
-        profile = PROFILES[job['spec']['demand_profile']]
-        if profile.option:
+        profile = PROFILES.get(job['spec']['demand_profile'])
+        if profile and profile.option:
             cmd += [profile.option, str(settings.ROOT / profile.path)]
+        if job.get('scenario'):
+            cmd += ['--scenario', job['scenario']]
         cmd += ['--perimeter', str(folder / 'perimeter.json'), '--output', str(folder / 'run')]
         return cmd
 
@@ -462,7 +488,7 @@ def public(job: dict, store: JobStore) -> dict:
     out = {k: v for k, v in job.items() if k not in ('pid', 'cancel_requested', 'command')}
     out['kind'] = kind_of(job)
     out['progress'] = store.progress(job)
-    out['demand_profile'] = PROFILES[job['spec']['demand_profile']].name
+    out['demand_profile'] = demand_name(job['spec']['demand_profile'])
     if out['kind'] == 'training':
         out['has_agent'] = store.agent_checkpoint(job['_id']) is not None
     return out

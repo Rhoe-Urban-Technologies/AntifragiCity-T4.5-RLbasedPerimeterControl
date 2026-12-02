@@ -140,9 +140,18 @@ gives the same 17 lights and the same phase split as the manual rule
 the 17 reference lights were separated by hand in `lust_phase_separation.net.xml`.
 The UI marks such lights as partly controllable or not controllable.
 
+The network can also be a package of the SUMA Data module (antifragicity-data,
+branch `sumo-data`): `?package=<id>` on the UI, `package` on the API. The API
+downloads the package's network once through the Data module's API
+(`ATC_DATA_URL`, default `http://127.0.0.1:8090/data/v1`), keeps it under
+`outputs/packages/` by its checksum, and saves perimeter configurations (Region A,
+light roles, training settings) under `outputs/configs/`
+(`GET/POST /api/configs`, `PUT /api/configs/{id}`). The SUMA Simulate panel opens
+the page on its package and lists what was saved there.
+
 ```sh
 python -m pip install -r requirements.txt -r requirements-api.txt
-uvicorn atc_api.main:app --port 8000        # from this directory, with SUMO on PATH
+uvicorn atc_api.main:app --port 8010        # from this directory, with SUMO on PATH
 cd ui && npx npm@11 install && npm run dev  # http://localhost:5180; needs ../antifragicity-ui (ui/README.md)
 python -m pytest tests                      # perimeter and API tests
 ```
@@ -151,6 +160,57 @@ Jobs started from the UI run the trainer as a local background process, one at a
 time by default (`ATC_MAX_RUNNING_JOBS`). Everything is kept under
 `outputs/jobs/<id>/`: `job.json`, `perimeter.json`, `train.log` and the trainer's
 `run/` folder. A restarted API picks up running jobs again by PID.
+
+## Perimeter control in SUMA's simulations
+
+`shared_green_rl/control.py` runs one SUMO configuration under perimeter control: the SUMA Data module's `run.py`
+starts it in place of `sumo` for an ATC "response" run, with the same `-c`, `--seed` and `--output-prefix` (SUMO
+options after `--`). The configuration is used as it is; every 90 s inside the control window the perimeter's lights
+get one B→A green budget, from a trained agent (`--agent agent.pt`, deterministic) or fixed (`--fixed 32.5`). It
+writes `atc_control.json`, `atc_cycles.csv` (one row per cycle) and `atc_perimeter.json` next to SUMO's outputs.
+
+```sh
+python -m shared_green_rl.control -c path/to/run.sumocfg --seed 23 --output-prefix ../runs/x/ \
+    --perimeter perimeter.json --fixed 32.5 [--control-begin 25200 --control-end 39600] -- --no-step-log false
+```
+
+Training on a SUMA package: `POST /api/configs/{id}/training-jobs` (body `{package}`, a package with routed demand)
+downloads the package's `run/baseline.sumocfg` and its inputs (`outputs/packages/`) and trains with
+`train_parallel --scenario <that config>`; without `--scenario` training is on LuST as before.
+`GET /api/training-jobs?config=<id>` lists a configuration's jobs, `GET /api/training-jobs/{id}/agent` gives the
+agent. On the Data module's host set `SUMA_DATA_ATC_HOME` (this repository) and, if the API is elsewhere,
+`SUMA_DATA_ATC_URL`.
+
+### Suggested perimeters and mixed phases
+
+`POST /api/perimeter/suggest` (the page's **Suggest a perimeter**) proposes a small, a medium and a large Region A
+from the package's own data (`atc_api/suggest.py`): its routed demand built in SUMA (every route counted on each of its
+roads, per lane; without demand, the network alone). The network is cut into about 450 square cells; regions grow from
+the busiest cells, each step taking the neighbouring cell that keeps the most boundary crossings at traffic lights; the
+best region of each size (2–8 %, 8–20 %, 20–40 % of the roads) by share of controlled crossings × log(1 + lights) ×
+traffic per lane against the network's is checked with the full analysis, so every suggestion can be trained.
+
+A green phase that serves B→A and A→B at once is separated by ATC while it controls the light (B→A, yellow, A→B;
+`PerimeterSignal.program`); a light that only lets traffic into Region A meters it. Lights whose B→A ranges have no time
+in common with the others' are left out automatically (a light included by hand stays in). Other lights, and every
+light outside the control window, keep their own programs.
+
+### Gates
+
+Traffic that enters Region A where there is no light can't be metered: the perimeter leaks there (in the medium
+Thessaloniki suggestion about four crossings in five are unsignalised). A gate is a new traffic light at such an entry,
+as in the perimeter-gating practice: an infrastructure scenario. The analysis lists the entries (`gate_candidates`:
+junctions without a light where movements enter Region A, busiest in the package's demand first) and takes the chosen
+ones (`gates`, in analyze and saved configurations). Only priority junctions are suitable; a signal at a
+right-before-left corner, an all-way stop or a merge is not plausible. With gates alone, a Region A with no lights on
+its boundary at all can be controlled.
+
+For the comparison to stay fair, every run compared with a controlled one runs on the same network: the SUMA Data
+module builds it (`GET /data/v1/packages/{id}/gated-network?gates=`: `netconvert --tls.set`, each gate idle, one phase
+that gives way as the junction does today) and runs the baseline, the disruption and the response on it; training on
+such a configuration uses it too. Under control a gate gives its movements into Region A the shared B→A budget, then
+3 s of yellow and red for the rest of the cycle (its range, 5–82 s at a 5 s minimum, never narrows the shared one); its
+other movements stay idle. `shared_green_rl/signals.py` (`gate_program`) builds that from the gated network.
 
 ## Comparison with fixed-time control
 

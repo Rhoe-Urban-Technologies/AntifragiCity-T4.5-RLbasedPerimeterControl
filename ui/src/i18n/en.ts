@@ -4,6 +4,13 @@
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** 43200 -> "12 h", 5400 -> "1 h 30 min" (units given by the language). */
+const hours = (seconds: number, h: string, min: string) => {
+  const hh = Math.floor(seconds / 3600);
+  const mm = Math.floor((seconds % 3600) / 60);
+  return mm ? `${hh} ${h} ${mm} ${min}` : `${hh} ${h}`;
+};
+
 export const en = {
   appName: "SUMA Antifragile Traffic Control",
   language: "Language",
@@ -61,8 +68,8 @@ export const en = {
     legend: "Legend",
     legendA: "Region A",
     legendB: "Region B",
-    footnote:
-      "Road network: LuST (SUMO). A road belongs to Region A when its midpoint is inside the region. Base map © OpenStreetMap contributors.",
+    footnote: (network: string) =>
+      `Road network: ${network} (SUMO). A road belongs to Region A when its midpoint is inside the region. Base map © OpenStreetMap contributors.`,
     tilesOff: "Base map off.",
     mapLabel: "Map of the road network, Region A and its boundary traffic lights",
     regionTitle: "Region A",
@@ -91,6 +98,42 @@ export const en = {
     minGreen: "Minimum green per phase",
     minGreenHint: "Seconds. Changes the range of the agent's action.",
     selectHint: "Select a light on the map or in the list to see its phases.",
+    suggest: "Suggest a perimeter",
+    suggestHint: "ATC proposes regions that carry a lot of the demand for their size and are bounded, as far as possible, by lights it can control.",
+    basisDemand: (title: string, trips: string) => `Based on the package's demand (${title}: ${trips} trips).`,
+    basisNetwork: "Based on the road network: the package has no demand yet.",
+    suggestions: "Suggested regions",
+    sizes: { small: "Small", medium: "Medium", large: "Large" },
+    suggestionTitle: (size: string, roads: string) => `${size} · ${roads} roads`,
+    suggestionLine: (lights: string, share: string, density: string | null) =>
+      `${lights} lights controlled · ${share} of boundary crossings at them${density ? ` · ${density}× the network's traffic per lane` : ""}`,
+    use: "Use",
+    inUse: "In use",
+    noSuggestion: "No trainable region found here: draw one.",
+  },
+
+  gates: {
+    title: "Gates",
+    explain:
+      "A gate is a new traffic light that meters the traffic entering Region A at an entry that has none today. ATC runs it like the boundary lights: green into Region A for the shared B→A budget, red for the rest of the cycle.",
+    fair: "This is an infrastructure scenario: the baseline and the disruption also run with the gates, idle (giving way as the junction does today), so the comparison with perimeter control stays fair.",
+    addBusiest: "Add gates at the busiest entries",
+    clear: "Clear gates",
+    chosen: (n: number) => (n ? `${plural(n, "gate", "gates")} chosen` : "No gates chosen"),
+    none: "No unsignalised entries: every crossing into Region A is at a traffic light.",
+    candidates: "Entries without a traffic light",
+    entry: (road: string) => `Entry ${road}`,
+    line: (crossings: number, demand: string | null) =>
+      `${plural(crossings, "movement", "movements")} into Region A${demand ? ` · ${demand} vehicles of the demand` : ""}`,
+    unsuitable: (reason: string) => `Not suitable: ${reason}`,
+    showAll: (n: number) => `Show all ${n}`,
+    showFewer: "Show fewer",
+    gate: "Gate",
+    layer: "Gate candidates",
+    layerCount: (n: number) => plural(n, "entry", "entries"),
+    legendCandidate: "Gate candidate",
+    legendChosen: "Gate chosen",
+    legendUnsuitable: "Entry not suitable for a gate",
   },
 
   light: {
@@ -126,7 +169,7 @@ export const en = {
   config: {
     title: "Set up training",
     description: (lights: number, edges: number) => `Reference DDPG training for ${plural(lights, "light", "lights")} around ${plural(edges, "road", "roads")}.`,
-    defaultName: (lights: number, edges: number) => `${lights} lights · ${edges} roads`,
+    defaultName: (lights: number, edges: number) => `${plural(lights, "light", "lights")} · ${plural(edges, "road", "roads")}`,
     started: (name: string) => `Training “${name}” queued`,
     name: "Name",
     nameHint: "Leave empty for the suggested name.",
@@ -140,7 +183,8 @@ export const en = {
     begin: "Start time",
     beginHint: (clock: string) => `Seconds after midnight (${clock}).`,
     duration: "Episode length",
-    durationHint: (cycles: number) => `Seconds; ${plural(cycles, "control cycle", "control cycles")}.`,
+    durationHint: (cycles: number, seconds?: number) =>
+      `Seconds${seconds !== undefined && seconds >= 3600 ? ` (${hours(seconds, "h", "min")})` : ""}; ${plural(cycles, "control cycle", "control cycles")}. Up to 24 h: train on the period the simulations control.`,
     durationError: "Use a multiple of 90 seconds.",
     noise: "Exploration noise",
     noiseHint: "Standard deviation in seconds of green.",
@@ -158,6 +202,39 @@ export const en = {
     targetPeriod: "Target update period",
     submit: "Start training",
     cost: (sims: number, gens: number) => `This runs ${sims} SUMO simulations, ${gens} at a time. Jobs run one after another on this machine.`,
+    packageDemand: "The package's demand",
+    packageDemandLine: (title: string, vehicles: string, from: string, to: string) => `${title}: ${vehicles} trips, ${from}–${to}`,
+    packageDemandFrom: (id: string) => `Built in SUMA's Simulate panel (package ${id}).`,
+    packageDemandHint: "Built in SUMA's Simulate panel. Training simulates the start time and episode length below.",
+    noDemandYet: "This package has no demand yet: build it in SUMA's Simulate panel before training.",
+    trainLater: "Saving keeps these settings with the perimeter. Training starts from SUMA's Run panel.",
+  },
+
+  workspace: {
+    title: "Perimeter control",
+    lust: "LuST reference network",
+    setup: "Setup",
+    layers: "Layers",
+    details: "Details",
+    lights: "Lights",
+    save: "Save",
+    saved: (name: string) => `Saved “${name}”`,
+    savedNext: "Continue in SUMA to set up a disruption and run the simulation.",
+    savedAt: (time: string) => `Saved ${time}`,
+    unsaved: "Unsaved changes",
+    notSaved: "Not saved yet",
+    saveFailed: "Couldn't save the configuration",
+    saveNeeds: "Save needs a perimeter that can be trained: see Details.",
+    backToSuma: "Back to SUMA",
+    package: "Package",
+    lustOption: "LuST (reference network)",
+    packageLoading: "Finding SUMA's packages…",
+    loaded: (name: string) => `Opened the saved configuration “${name}”`,
+    noLights: "No boundary lights yet. Draw Region A in Details, then select a light here or on the map.",
+    allLights: "All lights",
+    lightsLabel: "Boundary traffic lights",
+    packageMissing: "This package isn't in the SUMA Data module",
+    noReference: "The reference region belongs to the LuST network. Draw a region for this one.",
   },
 
   jobs: {

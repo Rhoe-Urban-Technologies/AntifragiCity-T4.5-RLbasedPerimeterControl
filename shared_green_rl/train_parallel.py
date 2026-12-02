@@ -12,8 +12,8 @@ import torch
 from ddpg_agent import DDPG
 from shared_green_rl.environment import Environment
 from shared_green_rl.generating import generating_process
-from shared_green_rl.signals import SignalMapping, load_perimeter
-from shared_green_rl.sumo_runtime import write_json
+from shared_green_rl.signals import NETWORK, SignalMapping, load_perimeter
+from shared_green_rl.sumo_runtime import config_network, write_json
 
 
 REFERENCE_FIELDS = [
@@ -65,6 +65,8 @@ def main():
     parser.add_argument('--extra-routes', help='Supplemental route XML appended to the original demand')
     parser.add_argument('--route-files', help='Complete replacement demand XML; do not combine with --extra-routes')
     parser.add_argument('--perimeter', help='Perimeter JSON (Region A edges, lights and phase roles); default: reference files')
+    parser.add_argument('--scenario', help="A SUMO configuration to train on instead of LuST's (a SUMA package's "
+                        'run/baseline.sumocfg), used as it is; default: LuST')
     parser.add_argument('--output', type=Path, default=Path(__file__).parent / 'outputs' /
                         datetime.now().strftime('parallel_%Y%m%d_%H%M%S'))
     args = parser.parse_args()
@@ -82,6 +84,7 @@ def main():
         inherited.setdefault('extra_routes', None)
         inherited.setdefault('route_files', None)
         inherited.setdefault('perimeter', None)
+        inherited.setdefault('scenario', None)
         inherited.setdefault('training_mode', 'legacy')
         # Older checkpoints/replay used the accumulation divisor for every feature.
         inherited.setdefault('derivative_scale', inherited['state_scale'])
@@ -109,7 +112,8 @@ def main():
     # torch.set_num_threads(1)
     output = args.output.resolve()
     perimeter = load_perimeter(args.perimeter) if args.perimeter else None
-    mapping = SignalMapping(min_green=args.min_green, perimeter=perimeter)
+    mapping = SignalMapping(min_green=args.min_green, perimeter=perimeter,
+                            network=config_network(args.scenario) if args.scenario else NETWORK)
     if args.resume:
         agent, start_episode = restore_training(args.resume)
     else:
@@ -120,7 +124,8 @@ def main():
     env_options = dict(duration=args.duration, begin=args.begin, scale=args.state_scale,
                        min_green=args.min_green, sumo=args.sumo, extra_routes=args.extra_routes,
                        derivative_scale=args.derivative_scale, route_files=args.route_files,
-                       perimeter=str(Path(args.perimeter).resolve()) if args.perimeter else None)
+                       perimeter=str(Path(args.perimeter).resolve()) if args.perimeter else None,
+                       scenario=str(Path(args.scenario).resolve()) if args.scenario else None)
     if perimeter is not None:
         write_json(output / 'perimeter.json', perimeter)  # the exact perimeter this run used
     write_json(output / 'settings.json', dict(

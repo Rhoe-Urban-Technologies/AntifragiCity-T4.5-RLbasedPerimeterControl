@@ -1,4 +1,5 @@
 """SUMO configuration, regional accumulation and JSON output used by training."""
+import gzip
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,15 @@ SCENARIO = Path(__file__).resolve().parents[1] / 'LuSTScenario-master/scenario'
 
 def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def parse_xml(path):
+    """An XML file, plain or gzipped (the SUMA pipeline's bundles keep their networks as .net.xml.gz)."""
+    path = Path(path)
+    if path.suffix == '.gz':
+        with gzip.open(path) as f:
+            return ET.parse(f)
+    return ET.parse(path)
 
 
 def prepare_config(cfg, source, output):
@@ -26,7 +36,8 @@ def prepare_config(cfg, source, output):
                 tree = ET.parse(path)
                 for detector in tree.iter():
                     if 'file' in detector.attrib:
-                        if detector.tag not in {'e1Detector', 'e2Detector', 'e3Detector', 'inductionLoop', 'laneAreaDetector', 'entryExitDetector'}:
+                        # detectors, and the edge/lane data outputs of a SUMA package's configuration
+                        if detector.tag not in {'e1Detector', 'e2Detector', 'e3Detector', 'inductionLoop', 'laneAreaDetector', 'entryExitDetector', 'edgeData', 'laneData'}:
                             raise ValueError(f"Unrecognised additional file reference: {path}: {detector.tag}")
                         detector.set('file', str(output / Path(detector.get('file')).name))
                 copy = output / f'additional_{index}_{path.name}'
@@ -42,6 +53,15 @@ def prepare_config(cfg, source, output):
     return target, inputs
 
 
+def config_network(config):
+    """The net-file a SUMO configuration loads (its first, if several), as an absolute path."""
+    config = Path(config)
+    net = parse_xml(config).getroot().find('input/net-file')
+    if net is None or not net.get('value'):
+        raise ValueError(f'{config} names no net-file')
+    return (config.parent / net.get('value').split(',')[0]).resolve()
+
+
 def load_traci(binary):
     candidates = [Path(os.environ.get('SUMO_HOME', '')) / 'tools',
                   Path(binary).resolve().parent.parent / 'tools']
@@ -55,7 +75,7 @@ def load_traci(binary):
 
 def load_regions(network, region, region_a_edges=None):
     """External edges and Region A: from the region file, or the given edge ids (a perimeter)."""
-    net = ET.parse(network).getroot()
+    net = parse_xml(network).getroot()
     edges = {e.get('id') for e in net.findall('edge') if e.get('function') != 'internal'}
     if region_a_edges is not None:
         region_a = set(region_a_edges)

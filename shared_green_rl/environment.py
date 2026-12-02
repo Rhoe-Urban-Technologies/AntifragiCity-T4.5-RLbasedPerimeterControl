@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
 import numpy as np
-from shared_green_rl.sumo_runtime import SCENARIO, load_regions, prepare_config, load_traci, measure_accumulation
+from shared_green_rl.sumo_runtime import SCENARIO, config_network, load_regions, prepare_config, load_traci, measure_accumulation
 from shared_green_rl.signals import NETWORK, SignalMapping, load_perimeter
 
 
@@ -12,10 +12,13 @@ class Environment:
     features = ['n_A', 'n_B', 'dn_A', 'dn_B', 'd2n_A', 'd2n_B', 'elapsed_fraction']
 
     def __init__(self, begin=28800, duration=3600, min_green=5, scale=1000, sumo='sumo', extra_routes=None,
-                 derivative_scale=100, route_files=None, perimeter=None):
+                 derivative_scale=100, route_files=None, perimeter=None, scenario=None):
         # perimeter: path to a perimeter JSON (Region A edges + light phase roles); None = reference files.
+        # scenario: a SUMO configuration to run instead of LuST's (a SUMA package's run/baseline.sumocfg), used as it is.
         self.perimeter = load_perimeter(perimeter) if perimeter else None
-        self.mapping = SignalMapping(min_green, self.perimeter)
+        self.scenario = Path(scenario).resolve() if scenario else None
+        self.network = config_network(self.scenario) if self.scenario else NETWORK
+        self.mapping = SignalMapping(min_green, self.perimeter, self.network)
         self.begin, self.duration = begin, duration
         self.scale = np.array([scale, scale, derivative_scale, derivative_scale,
                                derivative_scale, derivative_scale, duration], dtype=np.float32)
@@ -37,9 +40,10 @@ class Environment:
         if output.is_relative_to(SCENARIO.resolve()):
             raise ValueError('Keep outputs outside the scenario')
         output.mkdir(parents=True, exist_ok=False)
-        source = SCENARIO / 'dua.static_1h_phase_separation.sumocfg'
+        source = self.scenario or SCENARIO / 'dua.static_1h_phase_separation.sumocfg'
         cfg = ET.parse(source)
-        cfg.find('input/net-file').set('value', str(NETWORK))
+        if not self.scenario:
+            cfg.find('input/net-file').set('value', str(NETWORK))
         if self.route_files:
             cfg.find('input/route-files').set('value', str(self.route_files))
         if self.extra_routes:
@@ -47,7 +51,8 @@ class Environment:
             routes.set('value', routes.get('value') + ',' + str(self.extra_routes))
         generated, _ = prepare_config(cfg, source, output)
         # Preserve other lights; prevent the old additional file overriding these 17.
-        for name in cfg.find('input/additional-files').get('value').split(','):
+        additional = cfg.find('input/additional-files')
+        for name in additional.get('value').split(',') if additional is not None else []:
             tree = ET.parse(name)
             # Edited lanes invalidate some legacy detector positions. Copies only.
             for detector in tree.iter('e1Detector'):
@@ -57,7 +62,7 @@ class Environment:
                     tree.getroot().remove(light)
             tree.write(name, encoding='utf-8', xml_declaration=True)
         self.edges, self.region_a = load_regions(
-            NETWORK, SCENARIO / 'Region_A.txt',
+            self.network, SCENARIO / 'Region_A.txt',
             self.perimeter['region_a_edges'] if self.perimeter else None)
         self.traci.start([self.binary, '-c', str(generated), '--begin', str(self.begin),
             '--end', str(self.begin+self.duration), '--seed', str(seed), '--no-step-log', 'true'])

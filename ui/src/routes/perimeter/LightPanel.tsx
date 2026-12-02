@@ -1,6 +1,6 @@
 // The selected traffic light: include it or not, and the role of each green phase (detected, or set by hand).
 import { RotateCcw, X } from "lucide-react";
-import { Button, Card, CardHeader, Icon, IconButton, Select, StatusPill, Switch } from "@rhoe/ui";
+import { Badge, Button, Card, CardHeader, Icon, IconButton, Select, StatusPill, Switch } from "@rhoe/ui";
 import type { LightOverride, LightReport, PhaseRole } from "../../api/types";
 import { useLocale } from "../../i18n";
 import { LIGHT_TONE } from "./status";
@@ -43,7 +43,12 @@ export function LightPanel({ light, override, onChange, onClose }: LightPanelPro
       <CardHeader
         level={2}
         title={t.light.title(light.id)}
-        description={<StatusPill tone={LIGHT_TONE[light.status]}>{t.light.status[light.status]}</StatusPill>}
+        description={
+          <span className="atc-light-tags">
+            {light.gate && <Badge tone="info">{t.gates.gate}</Badge>}
+            <StatusPill tone={LIGHT_TONE[light.status]}>{t.light.status[light.status]}</StatusPill>
+          </span>
+        }
         actions={<IconButton label={t.common.close} icon={<Icon icon={X} />} size="sm" variant="ghost" onPress={onClose} />}
       />
       <div className="app-stack atc-gap-4">

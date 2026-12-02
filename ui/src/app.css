@@ -68,10 +68,58 @@
 .app-map-facts dd { margin: 0; font-size: var(--rh-small-size); line-height: var(--rh-small-line); font-weight: var(--rh-weight-medium); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 
-/* ATC: perimeter page. The map takes the space; the selection panel sits beside it from 1200 px, under it below. */
-.atc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: var(--rh-space-4); align-items: start; }
-@media (max-width: 1199px) { .atc-layout { grid-template-columns: minmax(0, 1fr); } }
-.atc-map, .atc-panel { display: grid; gap: var(--rh-space-4); min-width: 0; }
+/* ATC: the perimeter workspace (MapWorkspace from @rhoe/ui/gis, as SUMA's #/data): the map fills the window, the
+   panels dock left (Setup, Layers) and right (Details, Lights). */
+/* clip, not the kit's hidden (as SUMA's .suma-workspace): a hidden box can still be scrolled by the browser to show a
+   focused element, and the whole workspace then slid up ("Show learning settings"); only panels and the map scroll */
+.atc-ws { height: 100dvh; overflow: clip; }
+/* the kit's switch, checkbox and radio hide their <input> absolutely inside an unpositioned label, so it lands against
+   the panel, outside its scrolling body, and focusing it scrolled the workspace (SUMA app.css has the same rule) */
+label:has(> span > input:is([type="checkbox"], [type="radio"])) { position: relative; }
+/* the top bar as SUMA's (apps/suma app.css .suma-brand, .suma-logo, .suma-product): the logo, a rule, the product */
+.atc-brand { display: inline-flex; align-items: center; gap: var(--rh-space-2); color: var(--rh-text); text-decoration: none; border-radius: var(--rh-radius-sm); }
+.atc-brand:focus-visible { outline: 2px solid var(--rh-focus); outline-offset: 3px; }
+.atc-logo { display: block; height: 22px; width: auto; }
+.atc-logo-mark { display: none; border-radius: 4px; }
+.atc-product { font-family: var(--rh-font-heading); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.02em; padding-left: var(--rh-space-2); border-left: 1px solid var(--rh-border-strong); white-space: nowrap; }
+@media (max-width: 640px) {
+  .atc-brand .atc-logo { display: none; }
+  .atc-logo-mark { display: block; }
+  .atc-product { border-left: 0; padding-left: 0; }
+}
+.atc-ws-search { width: 100%; }
+.atc-ws-search label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.atc-ws-package { display: inline-flex; align-items: center; gap: var(--rh-space-2); min-width: 0; }
+.atc-ws-package-label { font-size: var(--rh-small-size); line-height: var(--rh-small-line); font-weight: var(--rh-weight-semibold); white-space: nowrap; }
+.atc-ws-package-select { min-width: 220px; }
+/* the field's own label stays for screen readers; "Package" shows inline before it, as in SUMA's top bar */
+.atc-ws-package-select > span:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.atc-ws-saved { color: var(--rh-text-muted); font-size: var(--rh-caption-size); line-height: var(--rh-caption-line); white-space: nowrap; }
+@media (max-width: 1099px) { .atc-ws-saved, .atc-ws-package-label { display: none; } }
+.atc-ws-map { width: 100%; height: 100%; }
+.atc-ws-center { display: grid; place-items: center; height: 100%; padding: var(--rh-space-6); }
+.atc-ws-overlay { padding: var(--rh-space-2) var(--rh-space-3); border: 1px solid var(--rh-border); border-radius: var(--rh-radius-md); background: var(--rh-surface); box-shadow: var(--rh-shadow-1); font-size: var(--rh-small-size); line-height: var(--rh-small-line); }
+/* a panel's content: padded like the panel's title (the dock body has none), sections divided by a rule */
+.atc-dock-body { padding: var(--rh-space-4); }
+.atc-dock { display: grid; gap: var(--rh-space-5); align-content: start; min-width: 0; }
+.atc-dock-section { display: grid; gap: var(--rh-space-3); min-width: 0; }
+.atc-dock-section + .atc-dock-section { padding-top: var(--rh-space-5); border-top: 1px solid var(--rh-border); }
+.atc-dock-section > h3 { margin: 0; font-family: var(--rh-font-heading); font-size: var(--rh-h4-size); line-height: var(--rh-h4-line); font-weight: var(--rh-h4-weight); }
+.atc-light-list { display: grid; gap: var(--rh-space-1); margin: 0; padding: 0; list-style: none; }
+.atc-light-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--rh-space-1) var(--rh-space-2); align-items: center; width: 100%; padding: var(--rh-space-2) var(--rh-space-3); border: 1px solid var(--rh-border); border-radius: var(--rh-radius-md); background: var(--rh-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.atc-light-row:hover { background: var(--rh-surface-sunken); }
+.atc-light-row:focus-visible { outline: 2px solid var(--rh-focus); outline-offset: 2px; }
+.atc-light-row > .app-muted { grid-column: 1 / -1; }
+/* suggested regions (SuggestPerimeter): one card each, the name and Use on top, the figures under them */
+.atc-suggest { display: grid; gap: var(--rh-space-2); min-width: 0; }
+.atc-suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--rh-space-1) var(--rh-space-2); align-items: center; padding: var(--rh-space-2) var(--rh-space-3); border: 1px solid var(--rh-border); border-radius: var(--rh-radius-md); background: var(--rh-surface); }
+.atc-suggestion > .app-muted { grid-column: 1 / -1; }
+.atc-light-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--rh-space-1); }
+/* gate candidates (GatesPanel): the checkbox and its entry on top, the figures under them; unsuitable ones greyed */
+.atc-gate { display: grid; gap: var(--rh-space-1); padding: var(--rh-space-2) var(--rh-space-3); border: 1px solid var(--rh-border); border-radius: var(--rh-radius-md); background: var(--rh-surface); min-width: 0; }
+.atc-gate[data-unsuitable] { background: var(--rh-surface-sunken); color: var(--rh-text-muted); }
+.atc-gate .atc-light-name { display: block; }
+.atc-light-name { min-width: 0; overflow: hidden; font-weight: var(--rh-weight-medium); white-space: nowrap; text-overflow: ellipsis; }
 .atc-gap-4 { gap: var(--rh-space-4); }
 .atc-buttons { display: flex; flex-wrap: wrap; gap: var(--rh-space-2); }
 

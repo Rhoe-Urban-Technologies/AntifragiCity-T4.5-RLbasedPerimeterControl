@@ -10,13 +10,17 @@ const env = (globalThis as unknown as { process: { env: Record<string, string | 
 // come from this app's node_modules.
 const THEME = new URL("../../antifragicity-ui/packages/theme", import.meta.url).pathname;
 
+// The ATC API, on 8010 because the AntifragiCity Docker services use 8000 and 8080. 127.0.0.1, not localhost: Node
+// tries ::1 first, so a service listening on IPv6 at the same port would get the requests instead.
+const API = env.ATC_API ?? "http://127.0.0.1:8010";
+
 export default defineConfig({
   plugins: [react()],
   base: env.BASE ?? "/",
   resolve: { dedupe: ["@fontsource/archivo", "@fontsource/source-sans-3"] },
-  // /api goes to the ATC FastAPI (uvicorn atc_api.main:app --port 8000), so the browser needs no CORS
-  server: { port: 5180, fs: { allow: [searchForWorkspaceRoot(env.PWD ?? "."), THEME] }, proxy: { "/api": env.ATC_API ?? "http://localhost:8000" } },
-  preview: { port: 5181, proxy: { "/api": env.ATC_API ?? "http://localhost:8000" } },
+  // /api goes to the ATC FastAPI (uvicorn atc_api.main:app --port 8010), so the browser needs no CORS
+  server: { port: 5180, fs: { allow: [searchForWorkspaceRoot(env.PWD ?? "."), THEME] }, proxy: { "/api": API } },
+  preview: { port: 5181, proxy: { "/api": API } },
   // MapLibre (1.1 MB) is the largest chunk; it loads only with the perimeter page
   build: { sourcemap: env.SOURCEMAP !== "false", chunkSizeWarningLimit: 1200 },
   // The map peers are imported by a lazy page through @rhoe/ui: pre-bundle them, or the dev server finds them on

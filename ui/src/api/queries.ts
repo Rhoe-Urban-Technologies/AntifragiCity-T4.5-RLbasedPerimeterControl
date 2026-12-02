@@ -7,33 +7,51 @@ import type {
   Comparison,
   ComparisonCreate,
   AnalyzeRequest,
+  ConfigCreate,
   DemandProfile,
   EdgeCollection,
   JobCreate,
   LightCollection,
   ListPage,
   NetworkInfo,
+  PackageListItem,
+  SavedConfig,
+  Suggestions,
   TrainingJob,
 } from "./types";
 
 export const networkKeys = createKeys("network");
 export const perimeterKeys = createKeys("perimeter");
+export const configKeys = createKeys("configs");
 export const jobKeys = createKeys("training-jobs");
 export const comparisonKeys = createKeys("comparisons");
 
 const ACTIVE = new Set(["queued", "running"]);
 
+/** `?package=` for a Data module package; nothing for LuST. */
+const onPackage = (pkg: string | null) => (pkg ? { package: pkg } : {});
+
 export const networkApi = {
-  info: (signal?: AbortSignal) => api.get<NetworkInfo>("/network", { signal }),
+  info: (pkg: string | null, signal?: AbortSignal) => api.get<NetworkInfo>("/network", { query: onPackage(pkg), signal }),
   // big and unchanging: the API sends an ETag, so revisits revalidate instead of downloading again
-  edges: (signal?: AbortSignal) => api.get<EdgeCollection>("/network/edges", { signal, normalizeIds: false }),
-  lights: (signal?: AbortSignal) => api.get<LightCollection>("/network/traffic-lights", { signal, normalizeIds: false }),
+  edges: (pkg: string | null, signal?: AbortSignal) => api.get<EdgeCollection>("/network/edges", { query: onPackage(pkg), signal, normalizeIds: false }),
+  lights: (pkg: string | null, signal?: AbortSignal) =>
+    api.get<LightCollection>("/network/traffic-lights", { query: onPackage(pkg), signal, normalizeIds: false }),
   demandProfiles: (signal?: AbortSignal) => api.get<ListPage<DemandProfile>>("/demand-profiles", { signal }),
   reference: (signal?: AbortSignal) => api.get<{ region_a_edges: string[] }>("/presets/reference", { signal }),
+  packages: (signal?: AbortSignal) => api.get<ListPage<PackageListItem>>("/packages", { signal }),
+};
+
+export const configsApi = {
+  /** A package's: the configurations saved for its network. */
+  list: (pkg: string | null, signal?: AbortSignal) => api.get<ListPage<SavedConfig>>("/configs", { query: onPackage(pkg), signal }),
+  create: (body: ConfigCreate) => api.post<SavedConfig>("/configs", { body }),
+  update: ({ id, body }: { id: string; body: ConfigCreate }) => api.put<SavedConfig>(`/configs/${id}`, { body }),
 };
 
 export const perimeterApi = {
   analyze: (body: AnalyzeRequest, signal?: AbortSignal) => api.post<Analysis>("/perimeter/analyze", { body, signal }),
+  suggest: (body: { package?: string; min_green: number }) => api.post<Suggestions>("/perimeter/suggest", { body }),
 };
 
 export const jobsApi = {
@@ -55,10 +73,19 @@ export const comparisonsApi = {
 
 const forever = { staleTime: Infinity, gcTime: Infinity } as const;
 
-export const useNetworkInfo = () => useQuery({ queryKey: networkKeys.detail("info"), queryFn: ({ signal }) => networkApi.info(signal), ...forever });
-export const useNetworkEdges = () => useQuery({ queryKey: networkKeys.detail("edges"), queryFn: ({ signal }) => networkApi.edges(signal), ...forever });
-export const useNetworkLights = () => useQuery({ queryKey: networkKeys.detail("lights"), queryFn: ({ signal }) => networkApi.lights(signal), ...forever });
-export const useDemandProfiles = () => useQuery({ queryKey: networkKeys.detail("demand"), queryFn: ({ signal }) => networkApi.demandProfiles(signal), ...forever });
+// a package's network can take a while the first time: the API downloads and parses it once
+// `enabled`: false while the page still decides which network to show (the newest SUMA package, by default)
+export const useNetworkInfo = (pkg: string | null, enabled = true) =>
+  useQuery({ queryKey: [...networkKeys.detail("info"), pkg], queryFn: ({ signal }) => networkApi.info(pkg, signal), enabled, ...forever });
+export const useNetworkEdges = (pkg: string | null, enabled = true) =>
+  useQuery({ queryKey: [...networkKeys.detail("edges"), pkg], queryFn: ({ signal }) => networkApi.edges(pkg, signal), enabled, ...forever });
+export const useNetworkLights = (pkg: string | null, enabled = true) =>
+  useQuery({ queryKey: [...networkKeys.detail("lights"), pkg], queryFn: ({ signal }) => networkApi.lights(pkg, signal), enabled, ...forever });
+/** The SUMA Data module's packages (newest first); refreshed when the page gets the focus back. */
+export const usePackages = () => useQuery({ queryKey: networkKeys.detail("packages"), queryFn: ({ signal }) => networkApi.packages(signal), staleTime: 30_000 });
+export const useDemandProfiles = (enabled = true) =>
+  useQuery({ queryKey: networkKeys.detail("demand"), queryFn: ({ signal }) => networkApi.demandProfiles(signal), enabled, ...forever });
+export const useConfigs = (pkg: string | null) => useQuery({ queryKey: configKeys.list({ pkg }), queryFn: ({ signal }) => configsApi.list(pkg, signal) });
 
 /** The perimeter for a region and the user's light choices. Keeps showing the last result while the next loads. */
 export function useAnalysis(request: AnalyzeRequest | null) {

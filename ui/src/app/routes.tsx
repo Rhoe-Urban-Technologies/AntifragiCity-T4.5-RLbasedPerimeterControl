@@ -1,5 +1,7 @@
 // Every route. Pages live in src/routes; the shell in src/app.
 // The perimeter page (MapLibre) and the job page (charts) are lazy routes: their heavy dependencies load with them.
+// The perimeter page is a full-window map workspace of its own, like SUMA's #/data. Training jobs and comparisons will
+// move to SUMA's Run panel: their pages stay reachable by address only (no links) until then.
 import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
 import { Loader } from "@rhoe/ui";
@@ -27,11 +29,11 @@ export const routes: RouteObject[] = [
     element: <Root />,
     errorElement: <RouteError />,
     children: [
+      { index: true, hydrateFallbackElement: <AppLoading />, lazy: page(async () => (await import("../routes/perimeter/PerimeterPage")).PerimeterPage) },
       {
         element: <Shell />,
         hydrateFallbackElement: <AppLoading />,
         children: [
-          { index: true, lazy: page(async () => (await import("../routes/perimeter/PerimeterPage")).PerimeterPage) },
           { path: "jobs", element: <JobsList /> },
           { path: "jobs/:id", lazy: page(async () => (await import("../routes/jobs/JobDetail")).JobDetail) },
           { path: "comparisons", element: <ComparisonsList /> },

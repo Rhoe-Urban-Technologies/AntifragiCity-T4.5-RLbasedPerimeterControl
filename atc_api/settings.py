@@ -16,5 +16,14 @@ PYTHON = os.environ.get('ATC_PYTHON', sys.executable)
 MAX_RUNNING_JOBS = int(os.environ.get('ATC_MAX_RUNNING_JOBS', '1'))
 #: Browser origins allowed to call the API directly (the Vite dev server proxies /api, so this is for other set-ups).
 CORS_ORIGINS = [o for o in os.environ.get('ATC_CORS_ORIGINS', 'http://localhost:5180').split(',') if o]
+#: The SUMA Data module (antifragicity-data, `suma-data serve`): the packages whose networks ATC works on.
+DATA_URL = os.environ.get('ATC_DATA_URL', 'http://127.0.0.1:8090/data/v1').rstrip('/')
+#: Package networks downloaded from the Data module, one folder per network checksum.
+PACKAGES_DIR = Path(os.environ.get('ATC_PACKAGES_DIR', ROOT / 'outputs' / 'packages')).resolve()
+#: Saved perimeter configurations, one JSON file each.
+CONFIGS_DIR = Path(os.environ.get('ATC_CONFIGS_DIR', ROOT / 'outputs' / 'configs')).resolve()
+
+#: Read a package's demand in the background when its network is opened (for the gate candidates' traffic).
+WARM_DEMAND = os.environ.get('ATC_WARM_DEMAND', '1') != '0'
 
 CYCLE_SECONDS = 90

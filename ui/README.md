@@ -24,11 +24,11 @@ You need:
 ```bash
 # terminal 1, repository root: the API (the Python venv from the main README, plus the API requirements)
 python -m pip install -r requirements.txt -r requirements-api.txt
-uvicorn atc_api.main:app --port 8000
+uvicorn atc_api.main:app --port 8010
 
 # terminal 2, this folder
 npx npm@11 install     # the first time (as in antifragicity-ui); later: npm ci
-npm run dev            # http://localhost:5180 (proxies /api to :8000; ATC_API=… to change)
+npm run dev            # http://localhost:5180 (proxies /api to 127.0.0.1:8010; ATC_API=… to change)
 ```
 
 The API runs training jobs as local background processes, so it needs `sumo` on PATH and `SUMO_HOME` set, like
@@ -44,8 +44,8 @@ npm run build          # dist/ (deploy as a single-page app; serve /api from the
 
 | Route | Page | What it does |
 |---|---|---|
-| `/` | Perimeter | The LuST road network on the map, with Region A in teal. Set Region A by drawing a polygon (click points, double-click or Enter to close), by using the current map view, or with the reference region. Every change calls `POST /api/perimeter/analyze`, which returns the boundary lights (shape and colour by status), the crossings they control, the shared action range and any problems. Select a light, on the map or in the list view, to leave it out or change the role of a green phase. **Set up training** opens the job settings (defaults are the reference experiment's) and submits `POST /api/training-jobs`. `?from=<job id>` loads a job's selection |
-| `/jobs` | Training jobs | All jobs with status and progress, polled while any is active. The sidebar badge counts running and queued jobs |
+| `/` | Perimeter control | A full-window map workspace like SUMA's `#/data` (`MapWorkspace` from `@rhoe/ui/gis`). `?package=<id>` (the SUMA Simulate panel's **Set up perimeter control** link) shows a Data module package's network; without it, LuST. Region A is in teal. **Details** (right): set Region A by drawing a polygon (click points, double-click or Enter to close), by using the current map view, or with the reference region (LuST only); every change calls `POST /api/perimeter/analyze`, which returns the boundary lights (shape and colour by status), the crossings they control, the shared action range and any problems. **Lights** (right): the boundary lights as a list; select one, there or on the map, to leave it out or change the role of a green phase. **Setup** (left): the training settings (defaults are the reference experiment's). **Layers** (left): layers and legend. **Save** (top bar, and at the end of Setup) stores the configuration (`POST`/`PUT /api/configs`) and tells the SUMA tab that opened the page (`postMessage`); the page reopens the newest configuration of the network. `?return=` is where **Back to SUMA** goes |
+| `/jobs` | Training jobs | All jobs with status and progress, polled while any is active. The sidebar badge counts running and queued jobs. Training jobs and comparisons will move to SUMA's Run panel: their pages are only reachable by address for now |
 | `/comparisons` | Fixed-time comparisons | Every comparison, with the agent's change in completed trips and total time spent against the best fixed budget |
 | `/comparisons/:id` | Comparison | The D4.5-style table (completed trips, total time spent, change against the best fixed budget), the change as bars, the B→A green per cycle and the vehicles in Region A for each controller, the simulations with the evaluator's log, and the settings. **Compare again** reopens the settings on the training job |
 | `/jobs/:id` | Training job | `RunPanel` (queued → running → completed / failed / cancelled, with cancel), the trainer's log, KPIs, completed trips and learner losses per round (each with a table and CSV), and the perimeter. **Use as a starting point** reopens the selection on the map. **Compare with fixed time** (`?compare=1`) runs the trained agent and fixed-time budgets on the same simulations; the job's comparisons are listed below |
@@ -56,10 +56,12 @@ npm run build          # dist/ (deploy as a single-page app; serve /api from the
 src/api/            client (createApiClient on /api), types (atc_api shapes), queries (keys, fetchers, polling hooks)
 src/app/            providers, Root (RhoeProvider), Shell (sidebar, top bar, focus), routes (lazy pages), page titles
 src/routes/perimeter/
-  PerimeterPage.tsx the map page: region sources, layers, analysis, list view
+  PerimeterPage.tsx the map workspace: package or LuST, region sources, layers, analysis, panels, save
+  DetailsPanel.tsx  Region A and the perimeter the API finds for it
+  LightsPanel.tsx   the boundary lights as a list, and the selected one (LightPanel)
+  SetupPanel.tsx    the training settings saved with the perimeter
   DrawLayer.tsx     polygon drawing on RhoeMap via useMap() (RhoeMap keeps its own click handling)
   LightPanel.tsx    one light: include it, and the role of each green phase
-  TrainingDrawer.tsx the job's settings and submission
 src/routes/jobs/    JobsList, JobDetail
 src/routes/comparisons/
   ComparisonDrawer.tsx  the comparison's settings (budgets, agent, seeds), from a training job

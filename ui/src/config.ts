@@ -3,7 +3,7 @@
 export const config = {
   /** The app's name next to the logo and in the document title. */
   productName: "SUMA · ATC",
-  /** The ATC API. Default "/api": the Vite dev server proxies it to http://localhost:8000 (vite.config.ts). */
+  /** The ATC API. Default "/api": the Vite dev server proxies it to http://127.0.0.1:8010 (vite.config.ts). */
   apiUrl: (import.meta.env.VITE_API_URL as string | undefined) || "/api",
   /** "true" shows the maintenance page instead of the app. */
   maintenance: import.meta.env.VITE_MAINTENANCE === "true",

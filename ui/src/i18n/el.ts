@@ -3,6 +3,13 @@ import type { Messages } from "./en";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** 43200 -> "12 h", 5400 -> "1 h 30 min" (units given by the language). */
+const hours = (seconds: number, h: string, min: string) => {
+  const hh = Math.floor(seconds / 3600);
+  const mm = Math.floor((seconds % 3600) / 60);
+  return mm ? `${hh} ${h} ${mm} ${min}` : `${hh} ${h}`;
+};
+
 export const el: Messages = {
   appName: "SUMA Αντιεύθραυστος Έλεγχος Κυκλοφορίας",
   language: "Γλώσσα",
@@ -60,8 +67,8 @@ export const el: Messages = {
     legend: "Υπόμνημα",
     legendA: "Περιοχή A",
     legendB: "Περιοχή B",
-    footnote:
-      "Οδικό δίκτυο: LuST (SUMO). Ένας δρόμος ανήκει στην Περιοχή A όταν το μέσο του είναι μέσα στην περιοχή. Υπόβαθρο © συντελεστές OpenStreetMap.",
+    footnote: (network: string) =>
+      `Οδικό δίκτυο: ${network} (SUMO). Ένας δρόμος ανήκει στην Περιοχή A όταν το μέσο του είναι μέσα στην περιοχή. Υπόβαθρο © συντελεστές OpenStreetMap.`,
     tilesOff: "Χωρίς υπόβαθρο.",
     mapLabel: "Χάρτης του οδικού δικτύου, της Περιοχής A και των σηματοδοτών του ορίου της",
     regionTitle: "Περιοχή A",
@@ -91,6 +98,42 @@ export const el: Messages = {
     minGreen: "Ελάχιστο πράσινο ανά φάση",
     minGreenHint: "Δευτερόλεπτα. Αλλάζει το εύρος της ενέργειας του πράκτορα.",
     selectHint: "Επιλέξτε έναν σηματοδότη στον χάρτη ή στη λίστα για να δείτε τις φάσεις του.",
+    suggest: "Πρόταση περιμέτρου",
+    suggestHint: "Το ATC προτείνει περιοχές με πολλή κίνηση για το μέγεθός τους, που ορίζονται όσο γίνεται από σηματοδότες που ελέγχει.",
+    basisDemand: (title: string, trips: string) => `Με βάση τη ζήτηση του πακέτου (${title}: ${trips} διαδρομές).`,
+    basisNetwork: "Με βάση το οδικό δίκτυο: το πακέτο δεν έχει ακόμη ζήτηση.",
+    suggestions: "Προτεινόμενες περιοχές",
+    sizes: { small: "Μικρή", medium: "Μεσαία", large: "Μεγάλη" },
+    suggestionTitle: (size: string, roads: string) => `${size} · ${roads} δρόμοι`,
+    suggestionLine: (lights: string, share: string, density: string | null) =>
+      `${lights} σηματοδότες υπό έλεγχο · ${share} των διελεύσεων του ορίου σε αυτούς${density ? ` · ${density}× την κίνηση ανά λωρίδα του δικτύου` : ""}`,
+    use: "Χρήση",
+    inUse: "Σε χρήση",
+    noSuggestion: "Δεν βρέθηκε περιοχή που εκπαιδεύεται: σχεδιάστε μία.",
+  },
+
+  gates: {
+    title: "Πύλες",
+    explain:
+      "Πύλη είναι ένας νέος σηματοδότης που ρυθμίζει την κυκλοφορία που μπαίνει στην Περιοχή A σε μια είσοδο που σήμερα δεν έχει σηματοδότη. Ο ATC τον χειρίζεται όπως τους σηματοδότες του ορίου: πράσινο προς την Περιοχή A για τον κοινό χρόνο B→A, κόκκινο για το υπόλοιπο του κύκλου.",
+    fair: "Πρόκειται για σενάριο υποδομής: η βάση αναφοράς και η διαταραχή τρέχουν κι αυτές με τις πύλες, ανενεργές (με την προτεραιότητα που έχει σήμερα ο κόμβος), ώστε η σύγκριση με τον περιμετρικό έλεγχο να μένει δίκαιη.",
+    addBusiest: "Πύλες στις πιο φορτωμένες εισόδους",
+    clear: "Αφαίρεση πυλών",
+    chosen: (n: number) => (n === 0 ? "Καμία επιλεγμένη πύλη" : n === 1 ? "1 επιλεγμένη πύλη" : `${n} επιλεγμένες πύλες`),
+    none: "Δεν υπάρχουν είσοδοι χωρίς σηματοδότη: κάθε διέλευση προς την Περιοχή A γίνεται σε σηματοδότη.",
+    candidates: "Είσοδοι χωρίς σηματοδότη",
+    entry: (road: string) => `Είσοδος ${road}`,
+    line: (crossings: number, demand: string | null) =>
+      `${plural(crossings, "κίνηση", "κινήσεις")} προς την Περιοχή A${demand ? ` · ${demand} οχήματα της ζήτησης` : ""}`,
+    unsuitable: (reason: string) => `Ακατάλληλη: ${reason}`,
+    showAll: (n: number) => `Εμφάνιση και των ${n}`,
+    showFewer: "Λιγότερες",
+    gate: "Πύλη",
+    layer: "Υποψήφιες πύλες",
+    layerCount: (n: number) => plural(n, "είσοδος", "είσοδοι"),
+    legendCandidate: "Υποψήφια πύλη",
+    legendChosen: "Επιλεγμένη πύλη",
+    legendUnsuitable: "Είσοδος ακατάλληλη για πύλη",
   },
 
   light: {
@@ -127,7 +170,7 @@ export const el: Messages = {
     title: "Ρύθμιση εκπαίδευσης",
     description: (lights: number, edges: number) =>
       `Εκπαίδευση DDPG αναφοράς για ${plural(lights, "σηματοδότη", "σηματοδότες")} γύρω από ${plural(edges, "δρόμο", "δρόμους")}.`,
-    defaultName: (lights: number, edges: number) => `${lights} σηματοδότες · ${edges} δρόμοι`,
+    defaultName: (lights: number, edges: number) => `${plural(lights, "σηματοδότης", "σηματοδότες")} · ${plural(edges, "δρόμος", "δρόμοι")}`,
     started: (name: string) => `Η εκπαίδευση «${name}» μπήκε στην ουρά`,
     name: "Όνομα",
     nameHint: "Αφήστε το κενό για το προτεινόμενο όνομα.",
@@ -141,7 +184,8 @@ export const el: Messages = {
     begin: "Ώρα έναρξης",
     beginHint: (clock: string) => `Δευτερόλεπτα από τα μεσάνυχτα (${clock}).`,
     duration: "Διάρκεια επεισοδίου",
-    durationHint: (cycles: number) => `Δευτερόλεπτα· ${plural(cycles, "κύκλος ελέγχου", "κύκλοι ελέγχου")}.`,
+    durationHint: (cycles: number, seconds?: number) =>
+      `Δευτερόλεπτα${seconds !== undefined && seconds >= 3600 ? ` (${hours(seconds, "ώρ.", "λεπ.")})` : ""}· ${plural(cycles, "κύκλος ελέγχου", "κύκλοι ελέγχου")}. Έως 24 ώρες: εκπαιδεύστε στην περίοδο που ελέγχουν οι προσομοιώσεις.`,
     durationError: "Χρησιμοποιήστε πολλαπλάσιο των 90 δευτερολέπτων.",
     noise: "Θόρυβος εξερεύνησης",
     noiseHint: "Τυπική απόκλιση σε δευτερόλεπτα πράσινου.",
@@ -160,6 +204,39 @@ export const el: Messages = {
     submit: "Έναρξη εκπαίδευσης",
     cost: (sims: number, gens: number) =>
       `Θα εκτελεστούν ${sims} προσομοιώσεις SUMO, ${gens} κάθε φορά. Οι εκπαιδεύσεις εκτελούνται η μία μετά την άλλη σε αυτό το μηχάνημα.`,
+    packageDemand: "Η ζήτηση του πακέτου",
+    packageDemandLine: (title: string, vehicles: string, from: string, to: string) => `${title}: ${vehicles} διαδρομές, ${from}–${to}`,
+    packageDemandFrom: (id: string) => `Δημιουργήθηκε στο πάνελ Προσομοίωση του SUMA (πακέτο ${id}).`,
+    packageDemandHint: "Δημιουργείται στο πάνελ Προσομοίωση του SUMA. Η εκπαίδευση προσομοιώνει την ώρα έναρξης και τη διάρκεια επεισοδίου παρακάτω.",
+    noDemandYet: "Το πακέτο δεν έχει ακόμη ζήτηση: δημιουργήστε τη στο πάνελ Προσομοίωση του SUMA πριν από την εκπαίδευση.",
+    trainLater: "Η αποθήκευση κρατά αυτές τις ρυθμίσεις μαζί με την περίμετρο. Η εκπαίδευση ξεκινά από το πάνελ Εκτέλεση του SUMA.",
+  },
+
+  workspace: {
+    title: "Περιμετρικός έλεγχος",
+    lust: "Δίκτυο αναφοράς LuST",
+    setup: "Ρυθμίσεις",
+    layers: "Επίπεδα",
+    details: "Λεπτομέρειες",
+    lights: "Σηματοδότες",
+    save: "Αποθήκευση",
+    saved: (name: string) => `Αποθηκεύτηκε η «${name}»`,
+    savedNext: "Συνεχίστε στο SUMA για να ορίσετε μια διαταραχή και να εκτελέσετε την προσομοίωση.",
+    savedAt: (time: string) => `Αποθηκεύτηκε ${time}`,
+    unsaved: "Μη αποθηκευμένες αλλαγές",
+    notSaved: "Δεν έχει αποθηκευτεί",
+    saveFailed: "Η ρύθμιση δεν αποθηκεύτηκε",
+    saveNeeds: "Για αποθήκευση χρειάζεται περίμετρος που εκπαιδεύεται: δείτε τις Λεπτομέρειες.",
+    backToSuma: "Επιστροφή στο SUMA",
+    package: "Πακέτο",
+    lustOption: "LuST (δίκτυο αναφοράς)",
+    packageLoading: "Αναζήτηση των πακέτων του SUMA…",
+    loaded: (name: string) => `Άνοιξε η αποθηκευμένη ρύθμιση «${name}»`,
+    noLights: "Δεν υπάρχουν ακόμη σηματοδότες ορίου. Σχεδιάστε την Περιοχή A στις Λεπτομέρειες και επιλέξτε έναν σηματοδότη εδώ ή στον χάρτη.",
+    allLights: "Όλοι οι σηματοδότες",
+    lightsLabel: "Σηματοδότες του ορίου",
+    packageMissing: "Το πακέτο δεν υπάρχει στην ενότητα Δεδομένων του SUMA",
+    noReference: "Η περιοχή αναφοράς ανήκει στο δίκτυο LuST. Σχεδιάστε μια περιοχή για αυτό το δίκτυο.",
   },
 
   jobs: {
